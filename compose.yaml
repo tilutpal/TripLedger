@@ -1,0 +1,77 @@
+name: tripledger
+x-backend: &backend
+  build: ./backend
+  environment:
+    DATABASE_URL: postgresql+psycopg://ledger:${POSTGRES_PASSWORD:?Generate a hex database password}@db:5432/ledger
+    JWT_SECRET: ${JWT_SECRET:?Generate a random signing secret}
+    REDIS_URL: redis://cache:6379/0
+    COOKIE_SECURE: ${COOKIE_SECURE:-0}
+    APP_ORIGINS: ${COMPOSE_ORIGINS:-http://127.0.0.1:8080,http://localhost:8080}
+  volumes:
+    - media:/data
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ledger
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate a hex database password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger -d ledger"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *backend
+    command: ["alembic","upgrade","head"]
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    <<: *backend
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      cache: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+  worker:
+    <<: *backend
+    command: ["python","-m","app.worker"]
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","from app.runtime import client; client.ping()"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+volumes:
+  postgres:
+  redis:
+  media:
