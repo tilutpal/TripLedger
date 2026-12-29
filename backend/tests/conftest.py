@@ -16,9 +16,9 @@ os.environ.update(
 import pytest
 from alembic import command
 from alembic.config import Config
-from fastapi.testclient import TestClient
 from app.main import app
 from app.runtime import values
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -36,7 +36,7 @@ def people():
     clients = []
     for name in ("Alex", "Lin", "Rae"):
         c = TestClient(app)
-        c.auth_data = dict(email=uuid4().hex + "@example.com", password=uuid4().hex)
+        c.auth_data = {"email": uuid4().hex + "@example.com", "password": uuid4().hex}
         res = c.post("/api/auth/register", json={**c.auth_data, "name": name})
         assert res.status_code == 201, res.text
         c.uid = res.json()["id"]
@@ -49,15 +49,15 @@ def people():
 @pytest.fixture
 def trip(people):
     owner, other, _ = people
-    data = dict(
-        name="Hills",
-        description="",
-        destinations="Valley",
-        start="2027-01-01",
-        end="2027-01-03",
-        budget=12000,
-        currency="INR",
-    )
+    data = {
+        "name": "Hills",
+        "description": "",
+        "destinations": "Valley",
+        "start": "2027-01-01",
+        "end": "2027-01-03",
+        "budget": 12000,
+        "currency": "INR",
+    }
     res = owner.post("/api/trips", json=data)
     assert res.status_code == 201, res.text
     path = "/api/trips/" + str(res.json()["id"])

@@ -30,8 +30,15 @@ def check(ok, detail="Access denied", code=403):
 
 def transaction(request: Request):
     with Sessions() as db:
-        if sqlite and request.method not in ("GET", "HEAD"):
-            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        read_only = request.method in ("GET", "HEAD")
+        # Each dashboard reads multiple tables. Use a single snapshot even
+        # when another client is concurrently replacing an expense's splits.
+        if sqlite:
+            db.connection().exec_driver_sql("BEGIN" if read_only else "BEGIN IMMEDIATE")
+        elif read_only and engine.dialect.name == "postgresql":
+            db.connection().exec_driver_sql(
+                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+            )
         with_cleanup = db.info.setdefault("rollback", [])
         try:
             yield db
@@ -60,10 +67,6 @@ def access(db, tid, uid, admin=False, write=False, archive=False):
         not write or archive or not trip.archived, "Archived trips are read-only", 409
     )
     return trip, member
-
-
-def rows(db, model, tid):
-    return db.scalars(select(model).filter_by(trip_id=tid))
 
 
 def resource(db, model, tid, rid):

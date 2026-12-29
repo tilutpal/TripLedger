@@ -21,14 +21,14 @@ def discard(db, media):
 
 
 def info(row):
-    return dict(
-        id=row.id,
-        caption=row.caption,
-        user_id=row.user_id,
-        mime=row.mime,
-        created=row.created,
-        purpose=row.purpose,
-    )
+    return {
+        "id": row.id,
+        "caption": row.caption,
+        "user_id": row.user_id,
+        "mime": row.mime,
+        "created": row.created,
+        "purpose": row.purpose,
+    }
 
 
 @router.post("", status_code=201)

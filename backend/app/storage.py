@@ -76,7 +76,9 @@ def sanitize(file, photo_only):
                     raise ValueError
                 v = source.streams.video[0]
                 if (
-                    not 0 < v.codec_context.width * v.codec_context.height <= 4096 * 2160
+                    not 0
+                    < v.codec_context.width * v.codec_context.height
+                    <= 4096 * 2160
                     or v.codec_context.name not in ("h264", "vp8", "vp9", "av1")
                 ):
                     raise ValueError
@@ -109,7 +111,14 @@ def sanitize(file, photo_only):
                 clean.info.clear()
                 clean.save(out, format="JPEG", quality=91)
             ext, mime = ".jpg", "image/jpeg"
-    except Exception:
+    except (
+        ValueError,
+        OSError,
+        StopIteration,
+        SyntaxError,
+        Image.DecompressionBombError,
+        av.error.FFmpegError,
+    ):
         check(False, "Invalid or unsupported media content", 415)
     return uuid4().hex + ext, mime, out.getvalue()
 

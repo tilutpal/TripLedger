@@ -1,7 +1,7 @@
 """Money never leaves integer minor units. Percentages are basis points."""
 
 import hashlib
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
 from typing import Literal
 from uuid import UUID
@@ -9,13 +9,13 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from fastapi.encoders import jsonable_encoder
 from pydantic import Field, StrictInt
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from .activity import changed
 from .auth import Me, Model
 from .db import DB, access, check, resource
 from .models import Audit, Expense, Media, Member, RequestKey, Settlement, Split, User
-from .planning import MAX
+from .planning import MAX, MAX_AGGREGATE
 
 router = APIRouter(prefix="/api/trips/{tid}", tags=["Ledger"])
 
@@ -44,6 +44,7 @@ class Bill(Entry):
 
 
 class Record(Entry):
+    amount: int = Field(strict=True, gt=0, le=MAX_AGGREGATE)
     sender: StrictInt
     recipient: StrictInt
 
@@ -82,7 +83,9 @@ def match(nets):
     i = j = 0
     while i < len(debts):
         amount = min(debts[i][0], credits[j][0])
-        result.append(dict(sender=debts[i][1], recipient=credits[j][1], amount=amount))
+        result.append(
+            {"sender": debts[i][1], "recipient": credits[j][1], "amount": amount}
+        )
         debts[i][0] -= amount
         credits[j][0] -= amount
         i += debts[i][0] == 0
@@ -93,7 +96,14 @@ def match(nets):
 
 def balances(db, tid):
     members = {
-        u.id: dict(id=u.id, name=u.name, role=m.role, paid=0, share=0, settled=0)
+        u.id: {
+            "id": u.id,
+            "name": u.name,
+            "role": m.role,
+            "paid": 0,
+            "share": 0,
+            "settled": 0,
+        }
         for u, m in db.execute(
             select(User, Member)
             .join(Member)
@@ -126,18 +136,18 @@ def balances(db, tid):
         members[r]["settled"] -= amount
     for m in members.values():
         m["net"] = m["paid"] - m["share"] + m["settled"]
-    return dict(
-        total=sum(categories.values()),
-        categories=dict(categories),
-        trend=dict(sorted(dates.items())),
-        members=list(members.values()),
-        suggestions=match({k: m["net"] for k, m in members.items()}),
-    )
+    return {
+        "total": sum(categories.values()),
+        "categories": dict(categories),
+        "trend": dict(sorted(dates.items())),
+        "members": list(members.values()),
+        "suggestions": match({k: m["net"] for k, m in members.items()}),
+    }
 
 
 def replay(db, tid, uid, data, path):
     digest = hashlib.sha256((path + data.model_dump_json()).encode()).hexdigest()
-    params = dict(trip_id=tid, user_id=uid, key=str(data.key))
+    params = {"trip_id": tid, "user_id": uid, "key": str(data.key)}
     prev = db.scalar(select(RequestKey).filter_by(**params))
     check(
         not prev or prev.digest == digest,
@@ -147,15 +157,28 @@ def replay(db, tid, uid, data, path):
     return prev or RequestKey(**params, digest=digest)
 
 
-def snapshot(db, bill):
-    splits = db.scalars(select(Split).filter_by(expense_id=bill.id)).all()
-    receipt = db.scalar(select(Media.id).filter_by(expense_id=bill.id))
-    return {
-        **jsonable_encoder(bill),
-        "receipt": receipt,
-        "participants": {s.user_id: s.weight for s in splits},
-        "shares": {s.user_id: s.amount for s in splits},
-    }
+def snapshots(db, bills):
+    """Fetch splits and receipt IDs once for the whole page."""
+    ids = [bill.id for bill in bills]
+    if not ids:
+        return []
+    groups = defaultdict(list)
+    for split in db.scalars(select(Split).where(Split.expense_id.in_(ids))):
+        groups[split.expense_id].append(split)
+    receipts = dict(
+        db.execute(
+            select(Media.expense_id, Media.id).where(Media.expense_id.in_(ids))
+        ).all()
+    )
+    return [
+        {
+            **jsonable_encoder(bill),
+            "receipt": receipts.get(bill.id),
+            "participants": {s.user_id: s.weight for s in groups[bill.id]},
+            "shares": {s.user_id: s.amount for s in groups[bill.id]},
+        }
+        for bill in bills
+    ]
 
 
 def writable(bill, me, member, version):
@@ -202,6 +225,10 @@ def save(tid, data, db, me, eid):
     ).items():
         setattr(bill, name, value)
     db.flush()
+    spent = db.scalar(
+        select(func.sum(Expense.amount)).filter_by(trip_id=tid, deleted=False)
+    )
+    check(spent <= MAX_AGGREGATE, "Trip expense limit reached", 422)
     for uid, amount in amounts.items():
         db.add(
             Split(
@@ -212,7 +239,7 @@ def save(tid, data, db, me, eid):
                 weight=data.participants[uid],
             )
         )
-    result = snapshot(db, bill)
+    result = snapshots(db, [bill])[0]
     key.result = jsonable_encoder(result)
     db.add(key)
     changed(
@@ -233,23 +260,21 @@ def void_bill(tid: int, eid: int, version: int, me: Me, db: DB):
     writable(bill, me, m, version)
     bill.deleted = True
     bill.version += 1
-    changed(db, t, me, "deleted an expense", eid, snapshot(db, bill))
+    changed(db, t, me, "deleted an expense", eid, snapshots(db, [bill])[0])
     return {"ok": True}
 
 
 @router.get("/expenses")
 def expenses(tid: int, db: DB, me: Me, offset: int = Query(0, ge=0)):
     access(db, tid, me.id)
-    return [
-        snapshot(db, e)
-        for e in db.scalars(
-            select(Expense)
-            .filter_by(trip_id=tid, deleted=False)
-            .order_by(Expense.id.desc())
-            .limit(25)
-            .offset(offset)
-        )
-    ]
+    bills = db.scalars(
+        select(Expense)
+        .filter_by(trip_id=tid, deleted=False)
+        .order_by(Expense.id.desc())
+        .limit(25)
+        .offset(offset)
+    ).all()
+    return snapshots(db, bills)
 
 
 @router.get("/expenses/{eid}/history")
@@ -274,6 +299,12 @@ def record(tid: int, data: Record, db: DB, me: Me):
         return key.result
     check(me.id in (data.sender, data.recipient) or m.role != "member")
     ledger = balances(db, tid)
+    settled = db.scalar(select(func.sum(Settlement.amount)).filter_by(trip_id=tid))
+    check(
+        (settled or 0) + data.amount <= MAX_AGGREGATE,
+        "Trip settlement limit reached",
+        422,
+    )
     net = {v["id"]: v["net"] for v in ledger["members"]}
     check(
         net.get(data.sender, 0) <= -data.amount

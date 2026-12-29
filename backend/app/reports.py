@@ -24,7 +24,7 @@ def regenerate(db, t):
     # Half-up average is informational, never used for allocating shares.
     average = (total * 2 + n) // (2 * n)
     completed = [
-        dict(title=i.title, location=i.location, kind=i.kind, date=str(day))
+        {"title": i.title, "location": i.location, "kind": i.kind, "date": str(day)}
         for i, day in db.execute(
             select(Item, Day.date)
             .join(Day, Item.day_id == Day.id)
@@ -60,7 +60,7 @@ def regenerate(db, t):
         average=average,
         photos=photos,
         videos=len(media) - photos,
-        memories=[dict(id=k, mime=m, caption=c) for k, m, c in media[:4]],
+        memories=[{"id": k, "mime": m, "caption": c} for k, m, c in media[:4]],
     )
     report.generated = now()
     db.add(report)

@@ -1,18 +1,19 @@
-from uuid import uuid4
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+from uuid import uuid4
+
 import av
-import pytest
 import fakeredis
-from PIL import Image
+import pytest
+from app import runtime
+from app.ledger import allocate, match
+from app.main import app
+from app.reports import money
+from app.storage import store
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from PIL import Image
 from starlette.websockets import WebSocketDisconnect
-from app.main import app
-from app.ledger import allocate, match
-from app import runtime
-from app.storage import store
-from app.reports import money
 
 
 def test_auth(people):
@@ -73,14 +74,14 @@ def test_items(trip, people):
     a, b, c = people
     detail = a.get(trip).json()
     assert len(detail["days"]) == 3
-    data = dict(
-        title="Hike",
-        kind="Activity",
-        day_id=detail["days"][0]["id"],
-        start="10:00",
-        end="11:00",
-        estimate=120,
-    )
+    data = {
+        "title": "Hike",
+        "kind": "Activity",
+        "day_id": detail["days"][0]["id"],
+        "start": "10:00",
+        "end": "11:00",
+        "estimate": 120,
+    }
     path = trip + "/items"
     assert a.post(path, json={**data, "link": "javascript:alert(1)"}).status_code == 422
     first = a.post(path, json=data).json()
@@ -117,16 +118,16 @@ def test_integer_invariants():
 
 
 def bill(a, b):
-    return dict(
-        key=str(uuid4()),
-        title="Lunch",
-        amount=101,
-        date="2027-01-01",
-        payer=a.uid,
-        category="Food",
-        method="equal",
-        participants={a.uid: 1, b.uid: 1},
-    )
+    return {
+        "key": str(uuid4()),
+        "title": "Lunch",
+        "amount": 101,
+        "date": "2027-01-01",
+        "payer": a.uid,
+        "category": "Food",
+        "method": "equal",
+        "participants": {a.uid: 1, b.uid: 1},
+    }
 
 
 def test_money(trip, people):
@@ -149,7 +150,7 @@ def test_money(trip, people):
     assert a.put(edit, json={**data, "key": str(uuid4())}).status_code == 409
     assert len(a.get(edit + "/history").json()) == 2
     move = a.get(trip).json()["suggestions"][0]
-    assert move == dict(sender=b.uid, recipient=a.uid, amount=90)
+    assert move == {"sender": b.uid, "recipient": a.uid, "amount": 90}
     move["key"] = str(uuid4())
     assert b.post(trip + "/settlements", json=move).is_success
     assert b.post(trip + "/settlements", json=move).is_success
@@ -192,9 +193,11 @@ def test_chat(trip, people):
     assert a.get(trip).json()["unread"] == 0
     assert c.post(path, json={"body": "no"}).status_code == 404
     headers = {"origin": "http://localhost:5173"}
-    with pytest.raises(WebSocketDisconnect):
-        with c.websocket_connect(trip + "/events", headers=headers):
-            pass
+    with (
+        pytest.raises(WebSocketDisconnect),
+        c.websocket_connect(trip + "/events", headers=headers),
+    ):
+        pass
     with a.websocket_connect(trip + "/events", headers=headers) as ws:
         assert ws.receive_json()["event"] == "refresh"
         new = a.post(path, json={"body": "Welcome"}).json()
@@ -272,3 +275,27 @@ def test_shared_adapter(monkeypatch):
         runtime.limit(Req(), "test", 1)
         with pytest.raises(HTTPException):
             runtime.limit(Req(), "test", 1)
+
+
+def test_page_query_count_and_pagination(trip, people):
+    from app.db import engine
+    from sqlalchemy import event
+
+    a, b, _ = people
+    path = trip + "/expenses"
+    for _ in range(26):
+        assert a.post(path, json=bill(a, b)).is_success
+    selects = []
+
+    def track(conn, cursor, statement, *args):
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects.append(statement)
+
+    event.listen(engine, "before_cursor_execute", track)
+    try:
+        first = a.get(path).json()
+    finally:
+        event.remove(engine, "before_cursor_execute", track)
+    assert len(first) == 25 and len(selects) <= 8
+    assert all(sum(e["shares"].values()) == e["amount"] for e in first)
+    assert len(a.get(path + "?offset=25").json()) == 1

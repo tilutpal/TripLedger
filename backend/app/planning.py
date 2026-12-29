@@ -28,7 +28,23 @@ from .runtime import limit
 
 router = APIRouter(prefix="/api", tags=["Planning"])
 MAX = 10**12
-CURRENCIES = "INR USD EUR GBP AUD CAD JPY KWD CHF NZD SGD AED THB".split()
+# Leave headroom for signed balance differences in JSON clients.
+MAX_AGGREGATE = 10**15
+CURRENCIES = [
+    "INR",
+    "USD",
+    "EUR",
+    "GBP",
+    "AUD",
+    "CAD",
+    "JPY",
+    "KWD",
+    "CHF",
+    "NZD",
+    "SGD",
+    "AED",
+    "THB",
+]
 
 
 class Plan(Model):
@@ -237,15 +253,15 @@ def dashboard(me: Me, db: DB, offset: int = Query(0, ge=0)):
 @router.get("/notifications")
 def alerts(me: Me, db: DB):
     return [
-        dict(
-            id=n.id,
-            seen=n.seen,
-            action=a.action,
-            name=u.name,
-            trip=t.name,
-            tid=t.id,
-            created=a.created,
-        )
+        {
+            "id": n.id,
+            "seen": n.seen,
+            "action": a.action,
+            "name": u.name,
+            "trip": t.name,
+            "tid": t.id,
+            "created": a.created,
+        }
         for n, a, u, t in db.execute(
             select(Notification, Audit, User, Trip)
             .join_from(Notification, Audit)
@@ -299,6 +315,10 @@ def itinerary(tid: int, me: Me, db: DB, day_id: int):
 
 
 @router.post("/trips/{tid}/items", status_code=201)
+def create_item(tid: int, data: Activity, me: Me, db: DB):
+    return save_item(tid, data, me, db)
+
+
 @router.put("/trips/{tid}/items/{iid}")
 def save_item(tid: int, data: Activity, me: Me, db: DB, iid: int | None = None):
     t, _ = access(db, tid, me.id, write=True)
@@ -314,6 +334,12 @@ def save_item(tid: int, data: Activity, me: Me, db: DB, iid: int | None = None):
     item.editor = me.id
     db.add(item)
     db.flush()
+    estimate = db.scalar(
+        select(func.sum(Item.estimate))
+        .filter_by(trip_id=tid)
+        .where(Item.status != "Cancelled")
+    )
+    check((estimate or 0) <= MAX_AGGREGATE, "Trip estimate limit reached", 422)
     changed(db, t, me, "updated an activity" if iid else "planned an activity", item.id)
     return item
 

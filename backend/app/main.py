@@ -34,7 +34,9 @@ async def boundary(request: Request, call_next):
             "sec-fetch-site"
         ) == "cross-site":
             return JSONResponse({"detail": "Unsupported origin"}, 403)
-        size = request.headers.get("content-length", "0" if request.method == "DELETE" else "")
+        size = request.headers.get(
+            "content-length", "0" if request.method == "DELETE" else ""
+        )
         if not size.isdigit():
             return JSONResponse({"detail": "Content length required"}, 411)
         if int(size) > (

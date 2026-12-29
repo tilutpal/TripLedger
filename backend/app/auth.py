@@ -1,5 +1,5 @@
 import secrets
-from datetime import timedelta, timezone
+from datetime import UTC, timedelta
 from typing import Annotated
 
 import jwt
@@ -47,7 +47,7 @@ def issue(res, session):
         ("access", now() + timedelta(minutes=15), "/"),
         ("refresh", session.expires, "/api/auth"),
     ]:
-        stamp = expiry.replace(tzinfo=timezone.utc)
+        stamp = expiry.replace(tzinfo=UTC)
         token = jwt.encode(
             {
                 "sub": str(session.user_id),
