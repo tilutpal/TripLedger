@@ -1,0 +1,14 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.34,<1
+sqlalchemy>=2.0,<2.1
+alembic>=1.14,<2
+psycopg[binary]>=3.2,<4
+argon2-cffi>=23
+PyJWT>=2.10,<3
+python-multipart>=0.0.20
+email-validator>=2.2
+python-dotenv>=1
+redis>=5,<9
+pillow>=11
+av>=14
+reportlab>=4
