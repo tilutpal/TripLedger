@@ -7,6 +7,14 @@ x-backend: &backend
     REDIS_URL: redis://cache:6379/0
     COOKIE_SECURE: ${COOKIE_SECURE:-0}
     APP_ORIGINS: ${COMPOSE_ORIGINS:-http://127.0.0.1:8080,http://localhost:8080}
+    PUBLIC_MODE: ${PUBLIC_MODE:-0}
+    MAIL_MODE: ${MAIL_MODE:-local}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+    FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
   volumes:
     - media:/data
 
@@ -56,7 +64,7 @@ services:
     depends_on:
       api: {condition: service_healthy}
     healthcheck:
-      test: ["CMD","python","-c","from app.runtime import client; client.ping()"]
+      test: ["CMD","python","-c","from app.worker import client, HEARTBEAT; import sys; sys.exit(0 if client.get(HEARTBEAT) else 1)"]
       interval: 20s
       timeout: 5s
       retries: 3

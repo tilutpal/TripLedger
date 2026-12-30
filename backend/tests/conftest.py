@@ -4,12 +4,30 @@ from uuid import uuid4
 
 root = Path(__file__).resolve().parents[2]
 folder = root / ".local" / "tests" / uuid4().hex
+pg_url = os.environ.get("TRIPLEDGER_TEST_POSTGRES", "")
+if pg_url:
+    from sqlalchemy import create_engine, inspect
+
+    test_engine = create_engine(pg_url)
+    if (
+        test_engine.url.host != "127.0.0.1"
+        or test_engine.url.database != "tripledger_test"
+        or test_engine.url.drivername != "postgresql+psycopg"
+        or test_engine.url.query
+        or inspect(test_engine).get_table_names()
+    ):
+        raise RuntimeError(
+            "Tests require an empty, dedicated loopback tripledger_test database"
+        )
+    test_engine.dispose()
 os.environ.update(
     DATA_DIR=str(folder),
-    DATABASE_URL="",
+    DATABASE_URL=pg_url,
     REDIS_URL="",
-    JWT_SECRET="",
+    JWT_SECRET=uuid4().hex,
     COOKIE_SECURE="0",
+    PUBLIC_MODE="0",
+    MAIL_MODE="local",
     APP_ORIGINS="http://localhost:5173",
 )
 
@@ -23,11 +41,20 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture(scope="session", autouse=True)
 def schema():
+    from test_restore import exercise_restore
+
     cfg = Config(str(root / "backend" / "alembic.ini"))
     command.upgrade(cfg, "head")
     command.check(cfg)
-    yield
     command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+    exercise_restore()
+    yield
+    backup_target = os.getenv("TRIPLEDGER_BACKUP_CHECK")
+    if pg_url and backup_target:
+        from backup import snapshot
+
+        snapshot(pg_url, folder, Path(backup_target))
 
 
 @pytest.fixture

@@ -39,6 +39,7 @@ import {
 import { api, useLoad, cash, day, time, image } from "./api";
 import { TripForm } from "./TripForm";
 import Trip from "./Trip";
+import { Forgot, Security } from "./Account";
 import "@fontsource-variable/dm-sans";
 import "@fontsource/fraunces/latin-500.css";
 import "@fontsource/fraunces/latin-500-italic.css";
@@ -180,6 +181,7 @@ function Login({ create = false }) {
               autoComplete={create ? "new-password" : "current-password"}
             />
             {create && <small>Use at least 10 characters.</small>}
+            {!create && <Link to="/forgot">Forgot password?</Link>}
           </Form>
           <p>
             {create ? "Have an account? " : "New here? "}
@@ -197,7 +199,8 @@ function Header() {
   const { me } = useApp();
   const [show, set] = useState(false),
     [version, tick] = useState(0);
-  const alerts = useLoad("/notifications", version);
+  const limited = me.verification_required && !me.verified;
+  const alerts = useLoad(limited ? null : "/notifications", version);
   useEffect(() => {
     const id = setInterval(() => tick((v) => v + 1), 30000);
     return () => clearInterval(id);
@@ -206,20 +209,24 @@ function Header() {
     <header>
       <Brand />
       <nav>
-        <Link className="plain" to="/home">
-          My trips
-        </Link>
-        <button
-          className="icon ghost"
-          aria-label="Notifications"
-          onClick={() => {
-            tick((v) => v + 1);
-            set(true);
-          }}
-        >
-          <Bell size={20} />
-          {alerts.data?.some((a) => !a.seen) && <span className="dot" />}
-        </button>
+        {!limited && (
+          <>
+            <Link className="plain" to="/home">
+              My trips
+            </Link>
+            <button
+              className="icon ghost"
+              aria-label="Notifications"
+              onClick={() => {
+                tick((v) => v + 1);
+                set(true);
+              }}
+            >
+              <Bell size={20} />
+              {alerts.data?.some((a) => !a.seen) && <span className="dot" />}
+            </button>
+          </>
+        )}
         <Link className="avatar" aria-label="Profile" to="/profile">
           {me.name[0]}
         </Link>
@@ -277,7 +284,7 @@ function Header() {
 function Profile() {
   const { me, setMe, notify } = useApp();
   return (
-    <main className="narrow">
+    <main className="narrow stack">
       <h1>Profile & settings</h1>
       <section className="panel">
         <Form
@@ -296,6 +303,7 @@ function Profile() {
           <Field label="Email" type="email" disabled value={me.email} />
         </Form>
       </section>
+      <Security />
     </main>
   );
 }
@@ -382,7 +390,10 @@ function Dashboard() {
                         <span className="tag">{t.status}</span>
                         <small>
                           {t.unread > 0 && t.unread + " unread · "}
-                          {t.members.length} travelers
+                          {t.members.filter((m) => m.active).length}{" "}
+                          {t.members.filter((m) => m.active).length === 1
+                            ? "traveler"
+                            : "travelers"}
                         </small>
                       </div>
                       <h2>{t.name}</h2>
@@ -483,12 +494,18 @@ function App() {
             <Route path="/" element={<Landing />} />
             <Route path="/register" element={<Login create />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/forgot" element={<Forgot />} />
             <Route
               path="*"
               element={
                 <Navigate replace state={{ next: loc.pathname }} to="/login" />
               }
             />
+          </>
+        ) : me.verification_required && !me.verified ? (
+          <>
+            <Route path="/profile" element={<Profile />} />
+            <Route path="*" element={<Navigate replace to="/profile" />} />
           </>
         ) : (
           <>

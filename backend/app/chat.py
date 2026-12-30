@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import suppress
 
 from fastapi import (
     APIRouter,
@@ -13,9 +14,9 @@ from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from .auth import Me, Model, authenticate
-from .config import ORIGINS
+from .config import ORIGINS, PUBLIC
 from .db import DB, Sessions, access, check, resource
-from .models import Audit, Message
+from .models import Audit, Message, User
 from .runtime import limit, notify, read
 
 router = APIRouter(prefix="/api/trips/{tid}", tags=["Chat"])
@@ -74,6 +75,8 @@ def remove(tid: int, mid: int, db: DB, me: Me):
 def allowed(tid, token):
     with Sessions() as db:
         session = authenticate(db, token)
+        user = db.get(User, session.user_id)
+        check(user and not user.closed and (not PUBLIC or user.verified))
         access(db, tid, session.user_id)
 
 
@@ -96,8 +99,19 @@ async def events(socket: WebSocket, tid: int):
                 last = version
                 ticks = 0
             ticks += 1
-            await asyncio.sleep(0.35)
-    except HTTPException:
-        await socket.close(code=4401)
+            # Observe client disconnects even when no refresh is pending.
+            try:
+                event = await asyncio.wait_for(socket.receive(), timeout=0.35)
+            except TimeoutError:
+                continue
+            if event["type"] == "websocket.disconnect":
+                return
+            # This is a server-to-browser notification channel. Writes use HTTP.
+            await socket.close(code=1008)
+            return
+    except HTTPException as exc:
+        # A browser navigating away can close its side as the role check fails.
+        with suppress(WebSocketDisconnect, OSError):
+            await socket.close(code=4401 if exc.status_code == 401 else 4403)
     except (WebSocketDisconnect, OSError):
         pass

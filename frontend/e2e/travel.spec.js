@@ -170,5 +170,15 @@ test("two travelers plan, split, converse, share, settle and export", async ({
   expect((await readFile(await report.path())).subarray(0, 4).toString()).toBe(
     "%PDF",
   );
+  await link(a, "Overview").click();
+  a.once("dialog", (d) => d.accept());
+  await button(a, "Transfer ownership").click();
+  await expect(button(a, "Leave trip")).toBeVisible();
+  await link(b, "Overview").click();
+  await expect(button(b, "Transfer ownership")).toBeVisible();
+  a.once("dialog", (d) => d.accept());
+  await button(a, "Leave trip").click();
+  await expect(a.getByRole("heading", { name: "My trips" })).toBeVisible();
+  await expect(b.getByText("1 traveler", { exact: true })).toBeVisible();
   await b.close();
 });

@@ -42,9 +42,15 @@ export const categories = [
 export function BillForm({ t, path, change, bill, close }) {
   const { me, notify } = useApp();
   const c = t.currency;
+  const active = t.members.filter(
+    (m) => m.active !== false || (bill.id && m.id in bill.participants),
+  );
+  const payers = t.members.filter(
+    (m) => m.active !== false || m.id === bill.payer,
+  );
   const [method, choose] = useState(bill.method || "equal");
   const [ids, set] = useState(
-    t.members
+    active
       .filter((m) => !bill.id || m.id in bill.participants)
       .map((m) => m.id),
   );
@@ -131,9 +137,10 @@ export function BillForm({ t, path, change, bill, close }) {
         <div className="pair">
           <Field label="Paid by">
             <select name="payer" defaultValue={bill.payer || me.id}>
-              {t.members.map((m) => (
+              {payers.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
+                  {m.active === false ? " (former member)" : ""}
                 </option>
               ))}
             </select>
@@ -155,7 +162,7 @@ export function BillForm({ t, path, change, bill, close }) {
         </Field>
         <div className="note stack">
           <b>Participants</b>
-          {t.members.map((m) => (
+          {active.map((m) => (
             <div className="between" key={m.id}>
               <label className="row">
                 <input
@@ -170,6 +177,7 @@ export function BillForm({ t, path, change, bill, close }) {
                   }
                 />
                 {m.name}
+                {m.active === false ? " (former member)" : ""}
               </label>
               {method !== "equal" && ids.includes(m.id) && (
                 <input

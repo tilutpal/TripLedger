@@ -16,6 +16,8 @@ if __name__ == "__main__":
         REDIS_URL="",
         JWT_SECRET="",
         COOKIE_SECURE="0",
+        PUBLIC_MODE="0",
+        MAIL_MODE="local",
         APP_ORIGINS="http://127.0.0.1:5191",
     )
     command.upgrade(Config("alembic.ini"), "head")

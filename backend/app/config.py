@@ -27,3 +27,50 @@ if not KEY:
     KEY = keyfile.read_text().strip()
 if len(KEY) < 32:
     raise RuntimeError("JWT_SECRET is too short")
+
+PUBLIC = os.getenv("PUBLIC_MODE", "0") == "1"
+MAIL_MODE = os.getenv("MAIL_MODE", "local")
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+MAIL_FROM = os.getenv("MAIL_FROM", "")
+
+
+def validate_config():
+    from urllib.parse import urlsplit
+
+    if MAIL_MODE not in {"local", "smtp"}:
+        raise RuntimeError("Set MAIL_MODE to local or smtp")
+    if MAIL_MODE == "smtp" and not all(
+        (SMTP_HOST, SMTP_USER, SMTP_PASSWORD, MAIL_FROM)
+    ):
+        raise RuntimeError("SMTP configuration is incomplete")
+    if PUBLIC:
+        if (
+            not SECURE
+            or not REDIS
+            or not URL.startswith("postgresql+psycopg://")
+            or MAIL_MODE != "smtp"
+        ):
+            raise RuntimeError(
+                "Public mode requires Secure cookies, PostgreSQL, Redis and SMTP"
+            )
+        for origin in ORIGINS:
+            site = urlsplit(origin)
+            if (
+                site.scheme != "https"
+                or not site.hostname
+                or site.hostname in {"localhost", "127.0.0.1", "::1"}
+                or "*" in origin
+                or site.username
+                or site.path
+                or site.fragment
+                or site.query
+            ):
+                raise RuntimeError(
+                    "Set exact HTTPS public origins without a trailing slash"
+                )
+
+
+validate_config()

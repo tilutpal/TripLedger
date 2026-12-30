@@ -1,6 +1,6 @@
 """initial"""
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = '29c21fc17bb1'
 down_revision = None

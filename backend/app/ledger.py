@@ -100,6 +100,7 @@ def balances(db, tid):
             "id": u.id,
             "name": u.name,
             "role": m.role,
+            "active": m.active,
             "paid": 0,
             "share": 0,
             "settled": 0,
@@ -205,16 +206,24 @@ def save(tid, data, db, me, eid):
     key = replay(db, tid, me.id, data, f"expense/{eid}")
     if key.result:
         return key.result
-    ids = set(db.scalars(select(Member.user_id).filter_by(trip_id=tid)))
+    ids = set(db.scalars(select(Member.user_id).filter_by(trip_id=tid, active=True)))
+    # Historical participants can stay on a corrected entry, but must never
+    # be added to new charges after leaving.
+    old_payer = None
+    allowed = ids.copy()
+    if eid is not None:
+        bill = resource(db, Expense, tid, eid)
+        writable(bill, me, member, data.version)
+        old_payer = bill.payer
+        allowed.update(db.scalars(select(Split.user_id).filter_by(expense_id=eid)))
     check(
-        data.payer in ids and ids.issuperset(data.participants),
+        (data.payer in ids or data.payer == old_payer)
+        and allowed.issuperset(data.participants),
         "Select trip members only",
         422,
     )
     amounts = allocate(data.amount, data.method, data.participants)
     if eid is not None:
-        bill = resource(db, Expense, tid, eid)
-        writable(bill, me, member, data.version)
         bill.version += 1
         db.execute(delete(Split).filter_by(expense_id=eid))
     else:

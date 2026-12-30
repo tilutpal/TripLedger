@@ -14,6 +14,7 @@ from transfer import copy_records
 
 
 def test_transfer_requires_empty_target(trip, people):
+    assert people[0].post("/api/auth/verification").is_success
     target = create_engine("sqlite://")
     Base.metadata.create_all(target)
     with engine.connect() as src, target.begin() as dst:
@@ -27,6 +28,8 @@ def test_transfer_requires_empty_target(trip, people):
         assert dst.scalar(text("SELECT count(*) FROM members")) >= 2
         assert dst.scalar(text("SELECT count(*) FROM sessions")) == 0
         assert dst.scalar(text("SELECT count(*) FROM invitations")) == 0
+        assert src.scalar(text("SELECT count(*) FROM account_tokens")) > 0
+        assert dst.scalar(text("SELECT count(*) FROM account_tokens")) == 0
         with pytest.raises(ValueError, match="empty"):
             copy_records(src, dst)
 

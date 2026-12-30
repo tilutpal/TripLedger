@@ -1,3 +1,7 @@
+import logging
+from time import perf_counter
+from uuid import uuid4
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -5,14 +9,15 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from . import auth, chat, ledger, media, planning, reports
-from .config import ORIGINS
+from . import auth, chat, ledger, media, membership, planning, reports
+from .config import ORIGINS, PUBLIC
 from .db import Sessions
 from .runtime import client
 
 app = FastAPI(
     title="TripLedger",
-    version="1.0.0",
+    version="1.1.0",
+    openapi_url=None if PUBLIC else "/openapi.json",
     description="Private itineraries and expense records. No payment processing.",
 )
 app.add_middleware(
@@ -22,7 +27,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type"],
 )
-for service in (auth, planning, ledger, chat, media, reports):
+for service in (auth, planning, ledger, chat, media, reports, membership):
     app.include_router(service.router)
 
 
@@ -43,10 +48,26 @@ async def boundary(request: Request, call_next):
             42 * 1024**2 if request.url.path.endswith("/media") else 128 * 1024
         ):
             return JSONResponse({"detail": "Request too large"}, 413)
+    request_id = uuid4().hex
+    start = perf_counter()
     response = await call_next(request)
+    elapsed = round((perf_counter() - start) * 1000)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["Server-Timing"] = f"api;dur={elapsed}"
+    if response.status_code >= 500 or elapsed > 1500:
+        route = getattr(request.scope.get("route"), "path", "unknown")
+        logging.getLogger(__name__).warning(
+            "request=%s method=%s route=%s status=%s elapsed_ms=%s",
+            request_id,
+            request.method,
+            route,
+            response.status_code,
+            elapsed,
+        )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Frame-Options"] = "DENY"
     return response
 
 

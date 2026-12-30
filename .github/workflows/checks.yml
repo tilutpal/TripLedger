@@ -1,0 +1,77 @@
+name: TripLedger checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install project dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r backend/requirements.lock
+          .venv/bin/python -m pip check
+          npm --prefix frontend ci
+      - name: SQLite suite
+        working-directory: backend
+        run: ../.venv/bin/python -m pytest tests -q
+      - name: Build and test the browser app
+        working-directory: frontend
+        run: |
+          npm test
+          npm run build
+          ./node_modules/.bin/playwright install chromium
+          npm run e2e
+
+  services:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Prepare isolated database and queue
+        run: |
+          set -eu
+          dbpass=$(openssl rand -hex 32)
+          signing=$(openssl rand -hex 48)
+          echo "::add-mask::$dbpass"
+          echo "::add-mask::$signing"
+          echo "POSTGRES_PASSWORD=$dbpass" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$signing" >> "$GITHUB_ENV"
+          docker run -d --name pg-test -p 127.0.0.1:55432:5432 -e POSTGRES_USER=ledger -e POSTGRES_DB=tripledger_test -e POSTGRES_PASSWORD="$dbpass" postgres:17-alpine
+          docker run -d --name redis-test -p 127.0.0.1:56379:6379 redis:7-alpine
+          python -m venv .venv
+          .venv/bin/python -m pip install -r backend/requirements.lock
+      - name: Verify PostgreSQL migration, transaction handling and Redis worker
+        working-directory: backend
+        run: |
+          export TRIPLEDGER_TEST_POSTGRES="postgresql+psycopg://ledger:$POSTGRES_PASSWORD@127.0.0.1:55432/tripledger_test"
+          export TRIPLEDGER_TEST_REDIS="redis://127.0.0.1:56379/0"
+          ../.venv/bin/python -m pytest tests -q
+      - name: Build and smoke test the full stack
+        run: |
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 180
+          curl --fail --silent http://127.0.0.1:8080/api/health
+          .venv/bin/python backend/smoke.py
+      - name: Shut down the job's isolated containers
+        if: always()
+        run: |
+          docker compose down
+          docker stop pg-test redis-test

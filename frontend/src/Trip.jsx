@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from "react";
-import { useParams, NavLink, Link } from "react-router-dom";
+import { useParams, NavLink, Link, useNavigate } from "react-router-dom";
 import {
   CalendarDays,
   MapPin,
@@ -118,7 +118,10 @@ export default function Trip() {
           </span>
           <span>
             <Users />
-            {t.members.length} travelers
+            {t.members.filter((m) => m.active).length}{" "}
+            {t.members.filter((m) => m.active).length === 1
+              ? "traveler"
+              : "travelers"}
           </span>
         </div>
       </section>
@@ -137,6 +140,8 @@ export default function Trip() {
 }
 function Overview({ t, admin, write, change, refresh, path }) {
   const [modal, set] = useState();
+  const { me, notify } = useApp();
+  const go = useNavigate();
   const close = () => set(null);
   const transition = (action, title) => (
     <Button ask={title + "?"} run={() => change("/state/" + action)}>
@@ -187,32 +192,74 @@ function Overview({ t, admin, write, change, refresh, path }) {
               </Button>
             )}
           </div>
-          {t.members.map((m) => (
-            <div key={m.id} className="between">
-              <div className="row">
-                <span className="avatar">{m.name[0]}</span>
-                {m.name}
+          {t.members
+            .filter((m) => m.active)
+            .map((m) => (
+              <div key={m.id} className="between">
+                <div className="row">
+                  <span className="avatar">{m.name[0]}</span>
+                  {m.name}
+                </div>
+                <div className="row">
+                  {t.role === "owner" && m.role !== "owner" && write ? (
+                    <Button
+                      ask="Change this traveler's role?"
+                      run={() =>
+                        change(
+                          "/members/" +
+                            m.id +
+                            "/" +
+                            (m.role === "member" ? "admin" : "member"),
+                          "PUT",
+                        )
+                      }
+                    >
+                      {m.role === "admin" ? "Make member" : "Make admin"}
+                    </Button>
+                  ) : (
+                    <small>{m.role}</small>
+                  )}
+                  {t.role === "owner" && m.id !== me.id && (
+                    <Button
+                      ask={
+                        "Make " +
+                        m.name +
+                        " the owner? You will become an administrator. All outstanding invitations expire."
+                      }
+                      run={() => change("/owner/" + m.id)}
+                    >
+                      Transfer ownership
+                    </Button>
+                  )}
+                  {admin &&
+                    m.id !== me.id &&
+                    m.role !== "owner" &&
+                    (t.role === "owner" || m.role === "member") && (
+                      <Button
+                        ask={
+                          "Remove " +
+                          m.name +
+                          "? Their financial history stays and all outstanding invitations expire."
+                        }
+                        run={() => change("/members/" + m.id, "DELETE")}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                </div>
               </div>
-              {t.role === "owner" && m.role !== "owner" && write ? (
-                <Button
-                  ask="Change this traveler's role?"
-                  run={() =>
-                    change(
-                      "/members/" +
-                        m.id +
-                        "/" +
-                        (m.role === "member" ? "admin" : "member"),
-                      "PUT",
-                    )
-                  }
-                >
-                  {m.role === "admin" ? "Make member" : "Make admin"}
-                </Button>
-              ) : (
-                <small>{m.role}</small>
-              )}
-            </div>
-          ))}
+            ))}
+          {t.role !== "owner" && (
+            <Button
+              ask="Leave this trip? You will lose access and pending invitation codes will expire. Your shared history stays."
+              run={async () => {
+                await api(path + "/members/" + me.id, "DELETE");
+                go("/home", { replace: true });
+              }}
+            >
+              Leave trip
+            </Button>
+          )}
         </section>
       </div>
       <h2>Spending breakdown</h2>
@@ -258,6 +305,23 @@ function Overview({ t, admin, write, change, refresh, path }) {
                 <Copy />
                 Copy code
               </Button>
+              <hr />
+              <h3>Invite by email</h3>
+              <p>
+                Send a separate code that only works for the verified address
+                below.{" "}
+                {me.local_mail && "Local preview saves it in .local/mail."}
+              </p>
+              <Form
+                title="Send invitation"
+                submit={async (d) => {
+                  await change("/invites", "POST", d);
+                  notify("Invitation queued");
+                  close();
+                }}
+              >
+                <Field label="Traveler email" name="email" type="email" />
+              </Form>
             </div>
           </Modal>
         )

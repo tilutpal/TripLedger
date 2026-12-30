@@ -22,7 +22,7 @@ def copy_records(source, target):
         if target.scalar(select(func.count()).select_from(table)):
             raise ValueError("Destination must be empty")
     for table in tables:
-        if table.name in ("sessions", "invitations"):
+        if table.name in ("sessions", "invitations", "account_tokens"):
             continue
         result = source.execute(select(table)).mappings()
         for batch in result.partitions(250):
@@ -40,7 +40,7 @@ def copy_records(source, target):
                     ),
                     {"table": table.name, "maximum": maximum},
                 )
-    print("Row counts verified. Sessions and invitations excluded.")
+    print("Row counts verified. Sessions, invitations and account tokens excluded.")
 
 
 def main():

@@ -60,7 +60,7 @@ def access(db, tid, uid, admin=False, write=False, archive=False):
     if write:
         stmt = stmt.with_for_update()
     trip = db.scalar(stmt)
-    member = db.scalar(select(Member).filter_by(trip_id=tid, user_id=uid))
+    member = db.scalar(select(Member).filter_by(trip_id=tid, user_id=uid, active=True))
     check(trip and member, "Trip not found", 404)
     check(not admin or member.role in ("owner", "admin"))
     check(

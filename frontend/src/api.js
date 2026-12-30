@@ -78,8 +78,13 @@ export function useLive(tid, refresh) {
       socket.onmessage = (e) => {
         if (JSON.parse(e.data).event === "refresh") refresh();
       };
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         set(false);
+        if (!done && event.code === 4403) {
+          clearInterval(poll);
+          refresh();
+          return;
+        }
         if (!done)
           timer = setTimeout(
             () =>

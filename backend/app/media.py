@@ -10,6 +10,7 @@ from .db import DB, access, check, resource
 from .models import Expense, Media
 from .runtime import client, limit
 from .storage import sanitize, store, thumbnail
+from .worker import STREAM
 
 router = APIRouter(prefix="/api/trips/{tid}/media", tags=["Private media"])
 
@@ -80,7 +81,7 @@ def upload(
         row.id,
     )
     if client:
-        tasks.add_task(client.lpush, "thumbnails", key)
+        tasks.add_task(client.xadd, STREAM, {"key": key})
     else:
         tasks.add_task(thumbnail, key)
     return info(row)

@@ -44,6 +44,17 @@ class User(Row, Base):
     name = Column(String(60), nullable=False)
     email = Column(String(254), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
+    verified = Column(Boolean, nullable=False, default=False, server_default="0")
+    closed = Column(Boolean, nullable=False, default=False, server_default="0")
+
+
+class AccountToken(Row, Base):
+    __tablename__ = "account_tokens"
+    user_id = fk("users")
+    kind = Column(String(10), nullable=False)
+    digest = Column(String(64), nullable=False, unique=True)
+    expires = Column(DateTime, nullable=False)
+    __table_args__ = (UniqueConstraint("user_id", "kind"),)
 
 
 class Login(Row, Base):
@@ -76,6 +87,7 @@ class Member(Row, Base):
     user_id = fk("users", index=True)
     role = Column(String(10), nullable=False)
     read_to = Column(Integer, nullable=False, default=0)
+    active = Column(Boolean, nullable=False, default=True, server_default="1")
     __table_args__ = (
         UniqueConstraint("trip_id", "user_id"),
         CheckConstraint("role IN ('owner','admin','member')"),
@@ -88,6 +100,7 @@ class Invite(Row, Base):
     digest = Column(String(64), unique=True, nullable=False)
     expires = Column(DateTime, nullable=False)
     used_by = Column(Integer, ForeignKey("users.id"))
+    recipient = Column(String(64))
 
 
 class Day(Row, Base):

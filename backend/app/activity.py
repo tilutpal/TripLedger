@@ -16,7 +16,9 @@ def changed(db, trip, me, action, target=None, details=None, report=True):
     db.add(log)
     db.flush()
     for uid in db.scalars(
-        select(Member.user_id).filter_by(trip_id=trip.id).where(Member.user_id != me.id)
+        select(Member.user_id)
+        .filter_by(trip_id=trip.id, active=True)
+        .where(Member.user_id != me.id)
     ):
         db.add(Notification(user_id=uid, audit_id=log.id))
     if trip.completed and report:

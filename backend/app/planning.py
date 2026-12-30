@@ -3,13 +3,14 @@ import secrets
 from datetime import date, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Query, Request
 from fastapi.encoders import jsonable_encoder
 from pydantic import Field, HttpUrl, TypeAdapter, model_validator
 from sqlalchemy import delete, func, select, update
 
+from . import mail
 from .activity import changed
-from .auth import Me, Model
+from .auth import Address, Me, Model
 from .db import DB, access, check, resource
 from .models import (
     Audit,
@@ -153,7 +154,14 @@ def transition(
 
 
 @router.post("/trips/{tid}/invites", status_code=201)
-def invite(tid: int, me: Me, db: DB, req: Request):
+def invite(
+    tid: int,
+    me: Me,
+    db: DB,
+    req: Request,
+    tasks: BackgroundTasks,
+    data: Address | None = None,
+):
     limit(req, "invites", 30)
     t, _ = access(db, tid, me.id, True, True)
     token = secrets.token_urlsafe(32)
@@ -161,35 +169,43 @@ def invite(tid: int, me: Me, db: DB, req: Request):
         Invite(
             trip_id=tid,
             digest=hashlib.sha256(token.encode()).hexdigest(),
+            recipient=mail.digest(data.email.lower()) if data else None,
             expires=now() + timedelta(days=3),
         )
     )
     changed(db, t, me, "issued an invitation", report=False)
+    if data:
+        tasks.add_task(mail.deliver, data.email.lower(), "invite", token)
+        return {"queued": True}
     return {"token": token}
 
 
 @router.post("/join")
 def join(data: Join, me: Me, db: DB, req: Request):
     limit(req, "join")
-    inv = db.scalar(
-        select(Invite)
-        .filter_by(digest=hashlib.sha256(data.token.encode()).hexdigest())
-        .with_for_update()
-    )
+    digest = mail.digest(data.token)
+    tid = db.scalar(select(Invite.trip_id).filter_by(digest=digest))
+    check(tid, "Invitation expired or invalid", 404)
+    t = db.scalar(select(Trip).filter_by(id=tid).with_for_update())
+    inv = db.scalar(select(Invite).filter_by(digest=digest).with_for_update())
     check(
         inv and inv.expires > now() and not inv.used_by,
         "Invitation expired or invalid",
         404,
     )
-    t = db.scalar(select(Trip).filter_by(id=inv.trip_id).with_for_update())
-    check(not t.archived, "Trip archived", 409)
     check(
-        not db.scalar(select(Member).filter_by(trip_id=t.id, user_id=me.id)),
-        "Already a member",
-        409,
+        not inv.recipient or (me.verified and inv.recipient == mail.digest(me.email)),
+        "Sign in with the verified email that received this invitation",
     )
+    check(not t.archived, "Trip archived", 409)
+    existing = db.scalar(select(Member).filter_by(trip_id=t.id, user_id=me.id))
+    check(not existing or not existing.active, "Already a member", 409)
     inv.used_by = me.id
-    db.add(Member(trip_id=t.id, user_id=me.id, role="member"))
+    if existing:
+        existing.active = True
+        existing.role = "member"
+    else:
+        db.add(Member(trip_id=t.id, user_id=me.id, role="member"))
     db.flush()
     changed(db, t, me, "joined the trip")
     return t
@@ -199,7 +215,7 @@ def join(data: Join, me: Me, db: DB, req: Request):
 def change_role(tid: int, uid: int, role: Literal["member", "admin"], me: Me, db: DB):
     t, m = access(db, tid, me.id, True, True)
     check(m.role == "owner" and uid != me.id)
-    target = db.scalar(select(Member).filter_by(user_id=uid, trip_id=tid))
+    target = db.scalar(select(Member).filter_by(user_id=uid, trip_id=tid, active=True))
     check(target, "No such member", 404)
     target.role = role
     changed(db, t, me, "changed a member role", uid)
@@ -242,7 +258,7 @@ def dashboard(me: Me, db: DB, offset: int = Query(0, ge=0)):
     pairs = db.execute(
         select(Trip, Member)
         .join(Member)
-        .where(Member.user_id == me.id)
+        .where(Member.user_id == me.id, Member.active.is_(True))
         .order_by(Trip.id.desc())
         .offset(offset)
         .limit(20)
@@ -268,7 +284,7 @@ def alerts(me: Me, db: DB):
             .join_from(Audit, User, Audit.user_id == User.id)
             .join_from(Audit, Trip)
             .join(Member, (Member.trip_id == Trip.id) & (Member.user_id == me.id))
-            .where(Notification.user_id == me.id)
+            .where(Notification.user_id == me.id, Member.active.is_(True))
             .order_by(Notification.id.desc())
             .limit(20)
         )
