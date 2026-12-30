@@ -1,45 +1,54 @@
 # TripLedger
 
-Plan a group trip, divide shared costs and keep a private travel journal. Itineraries in chat, scattered receipts and changing plans make it hard to agree on who covered what. TripLedger gives the group one itinerary, one ledger and an exportable report. It never moves money.
+[![TripLedger checks](https://github.com/tilutpal/TripLedger/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/tilutpal/TripLedger/actions/workflows/checks.yml)
 
-For placement interviews, follow the [five-minute walkthrough](RELEASE_GUIDE.md#a-five-minute-portfolio-walkthrough). For a public launch, start with the [staging checklist](RELEASE_GUIDE.md#staging-checklist) and [verified results](PROJECT_STATUS.md).
+Plan a trip together, split shared expenses and take home a PDF of the journey. TripLedger brings a group's itinerary, receipts, chat and photos into one private workspace. It calculates who owes whom and records settlements made elsewhere. It never moves money.
+
+**React · FastAPI · SQLAlchemy · PostgreSQL · Redis · WebSockets**
+
+[Quick start](#quick-start) · [Five-minute demo](RELEASE_GUIDE.md#a-five-minute-portfolio-walkthrough) · [Architecture](ARCHITECTURE.md) · [Test results](PROJECT_STATUS.md) · [Deployment checklist](RELEASE_GUIDE.md#staging-checklist)
 
 ![TripLedger landing page](docs/screenshots/landing.png)
 
 See the [trip dashboard](docs/screenshots/overview.png) and [phone itinerary](docs/screenshots/itinerary.png) captured during the browser tests.
 
-## Start on this Windows workspace
+## Quick start
 
-Python and JavaScript dependencies are already installed in this checkout. With PowerShell in `C:\TripLedger`, use the launcher when the servers are stopped.
+Use Python 3.13, Node.js 22.12+ or 24, npm and Git. Local development uses SQLite and one API process. The launcher applies the database migrations and starts FastAPI and Vite. You can try the full demo without Docker, Redis, SMTP credentials or a PostgreSQL service.
 
-```powershell
-.\.venv\Scripts\python.exe run.py
-```
-
-Open [TripLedger](http://127.0.0.1:5173), [interactive API docs](http://127.0.0.1:8000/docs) or [health](http://127.0.0.1:8000/api/health). Use Ctrl+C in the launch terminal to stop both servers. Vite proxies HTTP and WebSockets. No administrator shell, activation script, Docker, database service, Redis or external API key is required.
-
-### Try the shared sample trip
-
-Run this in a second interactive terminal. It shows the locally generated passwords for **mira.demo@example.com** (owner) and **arun.demo@example.com** (member). On a fresh database it first creates their fictional trip. The two logins need separate browser profiles or a private window.
+### Windows PowerShell
 
 ```powershell
-.\.venv\Scripts\python.exe backend\demo.py
-```
-
-Passwords are hashed in SQL. The script derives the sample passwords using a random local key in the ignored `.local` directory. Keep that key private. Demo data is optional and restricted to the default SQLite database. Use a clean database for real users.
-
-### Install on a fresh checkout
-
-Tested on 64-bit Windows with Python 3.13 and Node 26. Use Python 3.13 and a recent Node 22.12+ or 24 release with npm. Use `npm.cmd` in restricted PowerShell. No execution-policy change is needed.
-
-```powershell
+git clone https://github.com/tilutpal/TripLedger.git
+Set-Location TripLedger
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.lock
 npm.cmd --prefix frontend ci
 .\.venv\Scripts\python.exe run.py
 ```
 
-On Linux or macOS, use `python3.13 -m venv .venv`, `.venv/bin/python` and `npm`. The launcher applies Alembic migrations before starting both processes. No environment file is needed for local defaults. To configure overrides, copy `.env.example` to `.env` without committing it.
+### Linux and macOS
+
+```sh
+git clone https://github.com/tilutpal/TripLedger.git
+cd TripLedger
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.lock
+npm --prefix frontend ci
+.venv/bin/python run.py
+```
+
+Open [TripLedger](http://127.0.0.1:5173), [interactive API docs](http://127.0.0.1:8000/docs) or [health](http://127.0.0.1:8000/api/health). For subsequent runs, use just the last command from the project root. Stop both servers with Ctrl+C. Vite proxies HTTP and WebSockets. To customize the defaults, copy `.env.example` to an untracked `.env` file.
+
+### Try the shared sample trip
+
+From the project root in a second terminal, run the command below. On Linux and macOS use `.venv/bin/python backend/demo.py`. It creates a fictional trip and shows local passwords for **mira.demo@example.com** (owner) and **arun.demo@example.com** (member). Sign in with separate browser profiles or a private window.
+
+```powershell
+.\.venv\Scripts\python.exe backend\demo.py
+```
+
+Passwords are hashed in SQL. The script derives the sample passwords using a random local key in the ignored `.local` directory. Keep that key private. Demo data is optional and restricted to the default SQLite database. Use a clean database for real users.
 
 ## What you can do
 
@@ -71,7 +80,7 @@ Playwright uses installed Chrome or Edge on Windows. See [testing](TESTING_GUIDE
 
 ## Constraints and next steps
 
-Use one local API process. The app supports one currency per trip and manually recorded settlements. Dates lock after the first activity until all activities are removed. There are no live travel feeds, exchange rates or payment integrations. Both SQLite and PostgreSQL passed local tests. The Docker stack, real Redis, SMTP delivery, HTTPS proxy and recovery on the deployment host still need staging checks.
+Use one local API process. The app supports one currency per trip and manually recorded settlements. Dates lock after the first activity until all activities are removed. There are no live travel feeds, exchange rates or payment integrations. Both SQLite and PostgreSQL passed local tests. Check [GitHub Actions](https://github.com/tilutpal/TripLedger/actions) for the latest container and Redis results. Verify mail delivery, HTTPS, storage and recovery on the intended host before admitting real users.
 
 - [Architecture and settlement math](ARCHITECTURE.md)
 - [Relational design and ER diagram](DATABASE_SCHEMA.md)

@@ -2,7 +2,7 @@
 
 ## A five-minute portfolio walkthrough
 
-1. Run `.\.venv\Scripts\python.exe run.py` from the workspace. In a second terminal run `.\.venv\Scripts\python.exe backend\demo.py` to view the two local sample logins. Do not show credentials or verification emails when recording a demo.
+1. Follow the [quick start](README.md#quick-start). In a second terminal run `.\.venv\Scripts\python.exe backend\demo.py` on Windows or `.venv/bin/python backend/demo.py` on Linux and macOS to view the two local sample logins. Keep credentials and verification emails out of recordings.
 2. Use separate browser profiles for Mira and Arun. Open the shared trip, add a day plan on one screen and watch the other update. Change a time to overlap an existing activity and explain the warning.
 3. Add an odd-cent expense. Show the two integer shares, the recommended settlement, and the audit history after an edit. Explain why no payment moves through this app.
 4. Upload a public sample image. Show the gallery and download a completed trip's PDF. For repeated live demos, create a new trip before completing it. Completion is permanent.
@@ -18,7 +18,7 @@ Use Profile to request verification or change a password. From Log in, choose Fo
 
 Use an isolated host, private test data and separate credentials for staging. A deployment host does not need access to the local SQLite files. The production candidate can start with a fresh database. Do not migrate sample accounts into a real installation.
 
-- Run the [GitHub Actions workflow](.github/workflows/checks.yml) after the owner authorizes a remote repository. It tests SQLite, a dedicated PostgreSQL database and Redis, builds and tests the browser app, then builds the six-service stack. The Compose smoke test checks the proxy, sessions, WebSocket updates, media worker, PDF and logout. The workflow never publishes the application.
+- Check the [GitHub Actions workflow](.github/workflows/checks.yml) for the exact commit. It tests SQLite, a dedicated PostgreSQL database and Redis, builds and tests the browser app, then builds the six-service stack. The Compose smoke test checks the proxy, sessions, WebSocket updates, media worker, PDF and logout. The workflow never deploys the application.
 - Rehearse the [deployment and transfer procedure](DEVELOPMENT_GUIDE.md) with the exact release commit. Use the same storage layout in staging as in the release. Validate persistence after restarting the API, worker and databases. Check that request retries do not duplicate financial entries.
 - For a dedicated disposable Compose installation using the development defaults, run `docker compose up --build -d --wait`. Set `$env:DISPOSABLE_SMOKE='1'`, run `.\.venv\Scripts\python.exe backend\smoke.py` and clear that process variable with `Remove-Item Env:DISPOSABLE_SMOKE`. This test creates an account, a trip, a message and an upload. Never run it against real data.
 - Use a controlled staging mailbox before enabling live mail. The backend uses authenticated SMTP with STARTTLS. Test delivery, rejected credentials, expired codes and replay. Email is sent after the HTTP response. An accepted request does not guarantee delivery. Monitor delivery failure logs. There is no persistent email retry queue.
@@ -55,4 +55,4 @@ The configuration guard cannot verify DNS, certificate validity, proxy behavior 
 
 ## Decisions reserved for the project owner
 
-Choose the deployment provider, budget, public domain, outgoing mailbox, data region, backup retention and support contact before launch. Approve any remote push, public deployment or paid service separately. Review the data handling description and create a privacy notice appropriate to the actual deployment before accepting real users. No external account, public host, paid service or scheduled automation was created.
+Choose the deployment provider, budget, public domain, outgoing mailbox, data region, backup retention and support contact before launch. Review the data handling description and create a privacy notice appropriate to the actual deployment before accepting real users. Publishing the source code leaves the application offline until an operator deploys it.

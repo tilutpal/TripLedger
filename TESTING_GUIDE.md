@@ -27,7 +27,7 @@ npm.cmd --prefix frontend run e2e
 
 ## PostgreSQL and Redis
 
-This workspace has a portable PostgreSQL 17.12 installation under `.cache/pg17/pgsql`. For a fresh checkout, supply a trusted PostgreSQL distribution including its libraries and share directory. On Windows, see the [EDB binaries](https://www.enterprisedb.com/download-postgresql-binaries). Verify the archive against the publisher's checksum. Set PG_BIN to the absolute path of its bin directory if using a different location. Run from the root as a normal user.
+The portable test runner looks for PostgreSQL under `.cache/pg17/pgsql`. Binaries are excluded from Git. Supply a trusted PostgreSQL distribution including its libraries and share directory. On Windows, see the [EDB binaries](https://www.enterprisedb.com/download-postgresql-binaries). Verify the archive against the publisher's checksum. Set PG_BIN to the absolute path of its bin directory if using a different location. Run from the root as a normal user.
 
 ```powershell
 .\.venv\Scripts\python.exe backend\test_postgres.py

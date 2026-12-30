@@ -2,7 +2,7 @@
 
 ## Local handover
 
-**December 30, 2026 · API 1.1.0** — The local portfolio demo runs on Windows with SQLite, a single FastAPI process and Vite. Before inviting real users, complete the [staging checklist and owner decisions](RELEASE_GUIDE.md). No system installations, security setting changes, public deployments, external email sends or Git pushes were performed.
+**API 1.1.0** — The demo runs with SQLite, a single FastAPI process and Vite. This page records local verification. See [GitHub Actions](https://github.com/tilutpal/TripLedger/actions) for checks on the published commits. Before inviting real users, complete the [staging checklist and owner decisions](RELEASE_GUIDE.md).
 
 Python 3.13.1, Node.js 26.15.1, npm 11.21.3 and Git 2.55.0 were available. PostgreSQL initially lacked an installed service. A portable PostgreSQL 17.12 distribution was verified against [EDB's published checksum](https://get.enterprisedb.com/postgresql/postgresql-17.12-4-windows-x64-binaries.zip.sha256) and used for isolated tests. Its binaries remain in the ignored workspace cache. The test cluster is stopped. Docker and Redis are unavailable locally.
 
@@ -32,7 +32,7 @@ Use the [quick start](README.md) to launch or display the two local demo credent
 | Tooling | pip check, Ruff on app, tests and launch helpers, Prettier and Vite production build passed |
 | Runtime | Direct launcher, API 1.1.0, health and both sample logins passed on loopback. Both saw the shared EUR 155.01 bill. |
 | Service integration | Ran the smoke script with Vite, SQLite, a TCP fakeredis server and a separate worker. WebSocket, messaging, preview generation, PDF and logout checks passed. SMTP ordering and sanitized failure logs were checked with a mock. |
-| Container definitions | Compose and CI YAML parsed. Docker execution and remote CI pending. |
+| Container definitions | Compose and CI YAML parsed locally. The hosted workflow exercises Docker and Redis. |
 
 During verification the upload-size middleware incorrectly rejected bodyless DELETE requests. Fixing the request handling restored authorization and deletion tests. Browser verification also identified conflicting redirects after logout. Logout now clears the current view through a full landing-page navigation, and login restores a validated internal destination. A page of expenses now fetches shares and receipts in two batched queries. The performance regression test limits SELECTs to eight including authorization for 25 bills.
 
