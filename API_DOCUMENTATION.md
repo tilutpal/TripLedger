@@ -9,9 +9,17 @@ Start with [Swagger UI](http://127.0.0.1:8000/docs), [ReDoc](http://127.0.0.1:80
 | POST | /auth/login | Supply email and password |
 | POST | /auth/refresh, /auth/logout | Rotate the token pair or revoke the session |
 | GET, PUT | /auth/me | Read your account or update your name |
+| POST | /auth/verification | Request a verification code while signed in. Returns 202. |
+| POST | /auth/verify | Confirm the signed-in account with code. |
+| POST | /auth/forgot | Supply email. Returns 202 for both known and unknown valid addresses. |
+| POST | /auth/reset | Supply code and new_password. Verifies the address and ends all sessions. |
+| POST | /auth/password | Supply current_password and new_password. Creates a fresh session and revokes the others. |
+| POST | /auth/close | Supply current_password. Transfer ownership of shared trips first. |
 | GET, POST | /trips | List your trips in pages of 20 or create a trip |
 | POST | /join | Redeem a code using a JSON token field |
 | GET, POST | /notifications, /notifications/read | Read the latest 20 notifications or mark yours seen |
+
+The account response includes verified, verification_required and local_mail. In public mode, trip operations require email confirmation and interactive API documentation is disabled. Codes for verification and password reset are single-use, expire after 20 minutes and are replaced on resend. See [mail delivery](RELEASE_GUIDE.md#local-email-preview) for local use. A 202 response acknowledges a request without confirming delivery.
 
 ## Trip routes
 
@@ -20,8 +28,10 @@ Append each suffix to `/api/trips/{tid}`. Every operation checks membership. Rep
 | Method | Suffix | Behavior |
 |---|---|---|
 | GET, PUT | (none) | View trip details including role, days, members, ledger and recent events. Managers may update trip metadata. |
-| POST | /invites | Admin or owner generates one code. Return value is shown once. |
+| POST | /invites | Without a body, return a one-time token. With an email field, queue the code for that address and return queued. The recipient must verify that address to join. |
 | PUT | /members/{uid}/{role} | Owner can assign admin or member. |
+| DELETE | /members/{uid} | Leave as a non-owner, remove a non-owner as owner, or remove a member as admin. |
+| POST | /owner/{uid} | Current owner transfers the trip to an active traveler and becomes admin. |
 | POST | /state/{state} | Complete, archive or restore using lowercase verbs. |
 | GET, POST | /items | Read a day using ?day_id= or add an entry. Maximum 100 per day. |
 | PUT, DELETE | /items/{iid} | Replace or remove an activity. |
@@ -37,6 +47,8 @@ Append each suffix to `/api/trips/{tid}`. Every operation checks membership. Rep
 | GET, POST | /media | List gallery uploads, 24 per page. Upload via multipart form. |
 | GET, DELETE | /media/{mid} | Private streaming or deletion. Use ?thumb=true for a preview or ?download=true for an attachment. |
 | GET | /summary, /report.pdf | Report JSON or PDF after completion. |
+
+Invitations expire after 72 hours. Transfers, removals and departures invalidate outstanding codes. A removed traveler loses trip access and the socket closes with 4403 on recheck. Historical bills and recorded settlements remain. Account closure also removes the user's messages, gallery uploads and covers. Receipts, shared plans and financial records remain.
 
 ## Example request bodies
 

@@ -2,6 +2,8 @@
 
 Plan a group trip, divide shared costs and keep a private travel journal. Itineraries in chat, scattered receipts and changing plans make it hard to agree on who covered what. TripLedger gives the group one itinerary, one ledger and an exportable report. It never moves money.
 
+For placement interviews, follow the [five-minute walkthrough](RELEASE_GUIDE.md#a-five-minute-portfolio-walkthrough). For a public launch, start with the [staging checklist](RELEASE_GUIDE.md#staging-checklist) and [verified results](PROJECT_STATUS.md).
+
 ![TripLedger landing page](docs/screenshots/landing.png)
 
 See the [trip dashboard](docs/screenshots/overview.png) and [phone itinerary](docs/screenshots/itinerary.png) captured during the browser tests.
@@ -41,7 +43,8 @@ On Linux or macOS, use `python3.13 -m venv .venv`, `.venv/bin/python` and `npm`.
 
 ## What you can do
 
-- Register, sign in, rename your profile and sign out. Create a trip with dates, destinations, currency, budget and optional cover. Invite a traveler with an expiring private code. Owners can grant administrator access.
+- Create an account, verify an address, change or reset a password and close an account. By default, verification, invitation and recovery messages go to [local email previews](RELEASE_GUIDE.md#local-email-preview) in `.local/mail`. Keep them private.
+- Create a trip with dates, destinations, currency, budget and optional cover. Invite a traveler by private code or verified address. Owners can grant administrator access, remove members and transfer ownership. Travelers can leave without losing their earlier shares from the group ledger.
 - Select a day, add activities, record lodging or transit details, reorder items, review overlaps, and compare member estimates with the budget. Planned information comes from the group.
 - Add receipts, choose a payer and split equally, by exact amount or by percentage. Inspect changes, personal shares, category totals, daily trends and member contributions.
 - Review recommended transfers and record obligations already settled elsewhere. Recorded entries stay separate from suggestions.
@@ -68,7 +71,7 @@ Playwright uses installed Chrome or Edge on Windows. See [testing](TESTING_GUIDE
 
 ## Constraints and next steps
 
-Use one local API process. The app supports one currency per trip and manually recorded settlements. Dates lock after the first activity until all activities are removed. There are no live travel feeds, exchange rates, email delivery, password recovery, or payment integrations. The container stack still needs integration testing on a Docker-capable machine. Next work should prioritize live database testing, resilient background jobs, broader browser coverage and production hardening.
+Use one local API process. The app supports one currency per trip and manually recorded settlements. Dates lock after the first activity until all activities are removed. There are no live travel feeds, exchange rates or payment integrations. Both SQLite and PostgreSQL passed local tests. The Docker stack, real Redis, SMTP delivery, HTTPS proxy and recovery on the deployment host still need staging checks.
 
 - [Architecture and settlement math](ARCHITECTURE.md)
 - [Relational design and ER diagram](DATABASE_SCHEMA.md)

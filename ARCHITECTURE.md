@@ -9,6 +9,7 @@ flowchart LR
  API -->|SQLAlchemy| DB[(SQLite or PostgreSQL)]
  API --> Storage[Private media store]
  API --> Local[Process state and background tasks]
+ API --> Mail[Local mail previews or authenticated SMTP]
  API --> Redis[(Optional Redis)]
  Redis --> Worker[Thumbnail worker]
  Worker --> Storage
@@ -20,18 +21,22 @@ flowchart LR
 | Area | Responsibility |
 |---|---|
 | backend/app/config.py, db.py, models.py | Runtime configuration, sessions, read consistency, locking, membership and integrity |
-| auth.py, main.py | Credential validation, JWT cookies, request policies, CORS and errors |
-| planning.py, activity.py | Trip lifecycle, invitations, days, events, notifications and report refresh |
+| auth.py, mail.py, main.py | Credentials, JWT cookies, email verification, recovery, request policies, CORS and errors |
+| planning.py, membership.py, activity.py | Trip lifecycle, invitations, ownership, departures, account closure, days, events, notifications and report refresh |
 | ledger.py | Validation, deterministic allocation, version checks, snapshots, summaries and settlement matching |
 | chat.py, runtime.py | Chat history, read markers, authorized refresh signals, cache and throttling |
 | media.py, storage.py, worker.py | Access controls, sanitization, file lifecycle, thumbnails and Redis jobs |
 | reports.py | Materialized summaries and PDF rendering |
-| frontend/src/main.jsx, ui.jsx, api.js | Routing, account and dashboard views, reusable controls, request/session handling and reconnection |
+| frontend/src/main.jsx, Account.jsx, ui.jsx, api.js | Routing, account and dashboard views, reusable controls, request/session handling and reconnection |
 | TripForm.jsx, Trip.jsx, Ledger.jsx, Shared.jsx | Trip creation, overview, planner, ledger, conversation, gallery and final report |
 
 ## Trust boundaries
 
 A random session nonce is included in two signed HS256 JWTs. The access cookie lasts 15 minutes and the refresh cookie is scoped to /api/auth and expires after 14 days. Both are HTTP-only and SameSite Strict. Refresh rotates the nonce, revoking the previous pair. Logout deletes the session. Each request checks the session and object membership. A trip owner may grant or revoke admin status. A member can modify their own bills and uploads, edit the shared plan, and attest to a settlement involving them. Admins and owners can moderate, manage settings, issue codes and complete trips. Invitations store SHA-256 digests of random single-use codes and expire after 72 hours.
+
+Verification and recovery use separate expiring codes. Only digests are stored in SQL. Resending replaces the previous code of that kind. Changing a password creates a fresh session. A reset or account closure revokes all sessions and outstanding account codes. The local preview files contain usable codes and must stay private. Public mode requires verified accounts for trip access and checks its settings at startup. See [release configuration](RELEASE_GUIDE.md#required-settings-for-a-public-host).
+
+Access requires an active membership. A transfer makes the previous owner an administrator. Transfer and departure revoke unused invitations. Former travelers remain in historical allocations, and a fresh invitation can restore membership. Closing an account disables login, replaces profile identifiers, removes messages and personal gallery or cover uploads, and preserves receipts, shared plans, audit entries and ledger records. Shared text may still contain identifying information. Owners must transfer shared trips before closing.
 
 Writes check browser Origin and Fetch Metadata. CORS has an explicit allowlist. Keep one trusted origin behind HTTPS for a deployed site and enable Secure cookies. React renders user text and only validated HTTP(S) URLs become itinerary links. Sensitive input is omitted from validation errors. No access or refresh token is written to browser storage. Auth throttles are fixed windows per client address. A reverse proxy must strip untrusted forwarded headers before enabling trusted proxy support.
 
@@ -59,4 +64,6 @@ The client posts validated mutations via HTTP. After SQL commit a fresh opaque t
 
 Completion builds a summary from current SQL data. Relevant changes rebuild that row in the same transaction. The report distinguishes planned destinations from completed locations, uses the latest four gallery uploads, and keeps receipts and covers out of the gallery. The PDF cache is keyed by trip and report generation timestamp, checked after authorization and expired after two minutes.
 
-File paths use random keys and a private root. Uploads are bounded at the request and file levels. Still images are decoded, oriented and re-encoded as JPEG without source metadata. Video uploads are remuxed with allowed codecs, without copying container tags, and decoded for a first-frame check. No GPS fields are extracted. Thumbnails run locally after the response or through a Redis list and separate worker. Creation registers rollback cleanup and deletions run after commit. SQL and disk lack a shared atomic commit, so crashes can leave files requiring reconciliation. To use an object store, replace LocalStore and the file response with authenticated streaming, and provide temporary file access to the worker and PDF renderer. Keep storage keys private.
+File paths use random keys and a private root. Uploads are bounded at the request and file levels. Still images are decoded, oriented and re-encoded as JPEG without source metadata. Video uploads are remuxed with allowed codecs, without copying container tags, and decoded for a first-frame check. No GPS fields are extracted. Creation registers rollback cleanup and deletions run after commit. SQL and disk lack a shared atomic commit, so crashes can leave files requiring reconciliation. To use an object store, replace LocalStore and the file response with authenticated streaming, and provide temporary file access to the worker and PDF renderer. Keep storage keys private.
+
+FastAPI creates thumbnails after the response locally. With Redis, a separate worker reads a stream using a consumer group, reclaims pending entries idle for 60 seconds and acknowledges each job after processing or scheduling the next attempt. The third failure moves the job to a separate stream for review. Jobs can be delivered more than once. A crash between committing the upload and submitting the job may leave a missing preview. See [recovery and operations](RELEASE_GUIDE.md#recovery-and-operations).

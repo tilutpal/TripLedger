@@ -33,4 +33,4 @@ For the next exercise write a second query over splits joined to active expenses
 
 ## What to present
 
-Show the two-user journey, explain one failed test and its fix, and draw the data model. Be explicit about the role of Codex in implementing this project and identify your own experiments and decisions. Describe the actual SQLite verification separately from planned PostgreSQL and Redis checks. The most useful preparation is to change a feature, write a regression test and explain its trade-offs in your own words.
+Follow the [two-user walkthrough](RELEASE_GUIDE.md#a-five-minute-portfolio-walkthrough), explain one failed test and its fix, and draw the data model. Be explicit about the role of Codex in implementing this project and identify your own experiments and decisions. Describe the SQLite and PostgreSQL tests, the backup restoration and the limits of a Redis test double. Explain why a former traveler still appears in expense history after losing trip access. Practice changing a feature, writing a regression test and explaining its trade-offs in your own words.

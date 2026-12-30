@@ -2,44 +2,52 @@
 
 ## Local handover
 
-The project began in an empty C:\TripLedger workspace. The local implementation runs directly on Windows with SQLite, one FastAPI process and Vite. PostgreSQL, Docker, WSL and Redis were unavailable. No system software, machine-wide security changes, public deployments or Git pushes were performed.
+**December 30, 2026 · API 1.1.0** — The local portfolio demo runs on Windows with SQLite, a single FastAPI process and Vite. Before inviting real users, complete the [staging checklist and owner decisions](RELEASE_GUIDE.md). No system installations, security setting changes, public deployments, external email sends or Git pushes were performed.
+
+Python 3.13.1, Node.js 26.15.1, npm 11.21.3 and Git 2.55.0 were available. PostgreSQL initially lacked an installed service. A portable PostgreSQL 17.12 distribution was verified against [EDB's published checksum](https://get.enterprisedb.com/postgresql/postgresql-17.12-4-windows-x64-binaries.zip.sha256) and used for isolated tests. Its binaries remain in the ignored workspace cache. The test cluster is stopped. Docker and Redis are unavailable locally.
 
 Use the [quick start](README.md) to launch or display the two local demo credentials. [Development and migration](DEVELOPMENT_GUIDE.md) documents each fallback, configuration, backups, data transfer, rollback and production follow-up. [Architecture](ARCHITECTURE.md) explains the decisions, including integer rounding and the settlement algorithm.
 
 ### Work delivered
 
-- Added SQLAlchemy models and an Alembic revision for 16 tables. Set up per-project Python and JavaScript dependencies, a single local launcher and development fixtures. The first empty Git initialization used the sandbox account and was preserved under .local/empty-init.git before initializing the user-owned repository.
-- Implemented account registration, token rotation, protected routes, logout, profile changes, throttling, trip invitations, roles, archive/restore, notifications and activity history.
+- Added SQLAlchemy models and two Alembic revisions for 17 application tables. Set up project-local Python and JavaScript dependencies, a launcher and development fixtures. Backed up the local database and media before upgrading to b9e6ca2c8210.
+- Implemented registration, token rotation, protected routes, logout, profile changes, throttling, email verification, password change and recovery, and account closure. By default, emails stay in the private local preview folder.
+- Implemented invitations by code or verified email, trip roles, ownership transfer, departure, removal, archive and restore, notifications and activity history. Inactive memberships retain ledger history.
 - Implemented shared day planning, travel details, editing, reordering, status, overlap warnings, member estimates and budget feedback.
 - Implemented receipt uploads, expense history, participant selection and three split modes, version checks, duplicate prevention, balance calculation, recommended obligations and manual settlement recording. No money is transferred.
 - Added SQL-backed chat with trip-scoped WebSocket refreshes, pagination, reconnection and unread cursors. Added private gallery uploads, metadata cleanup, protected downloads and background previews.
 - Built the 13 requested React views, charts, automatic summary regeneration, PDF export, container definitions and documentation. The user can see the actual UI in [desktop](docs/screenshots/overview.png) and [mobile](docs/screenshots/itinerary.png) captures.
+- Added configuration checks for public use, request timing, a backup helper, worker retries and a [GitHub Actions workflow](.github/workflows/checks.yml) for automated testing. The workflow has no deployment step.
 
 ### Executed checks
 
 | Check | Result |
 |---|---|
-| Pytest | 16 passed, including concurrent writes, isolation, attachments, video, settlement invariants and report refresh |
+| Pytest | All 27 passed on SQLite and all 27 passed on PostgreSQL, including concurrent writes, isolation, account and access changes, attachments, video, settlement invariants and report refresh |
 | Vitest and React Testing Library | 4 passed |
-| Playwright | 3 passed in installed Chrome, including separate desktop and phone-sized browser contexts |
+| Playwright | 4 passed in Chrome, including desktop and phone-sized contexts, the account lifecycle, two-user trip planning, ownership transfer and departure |
 | Accessibility | axe-core passed on landing, registration, profile and balances. Tested Escape and Enter, reviewed phone and desktop captures. |
-| Database | SQLite upgrade, drift check, isolated downgrade and copy checks passed. Offline PostgreSQL upgrade SQL generated. |
+| Database | Both engines passed upgrade, drift check, isolated downgrade, re-upgrade, and a seeded SQLite transfer with balance and next-ID checks. A PostgreSQL dump restored into a second database with matching expense count and sum. |
+| Backup | Verified the PostgreSQL test snapshot manifest and SQLite integrity. The sandbox owns the first pre-upgrade snapshot. A separate post-upgrade snapshot under the Windows user account passed checksum, row count and ledger total checks. |
 | Tooling | pip check, Ruff on app, tests and launch helpers, Prettier and Vite production build passed |
-| Runtime | Direct launcher, both demo accounts, shared sample bill, health and API docs checked on loopback |
-| Container definitions | Compose YAML parsed. Docker execution pending. |
+| Runtime | Direct launcher, API 1.1.0, health and both sample logins passed on loopback. Both saw the shared EUR 155.01 bill. |
+| Service integration | Ran the smoke script with Vite, SQLite, a TCP fakeredis server and a separate worker. WebSocket, messaging, preview generation, PDF and logout checks passed. SMTP ordering and sanitized failure logs were checked with a mock. |
+| Container definitions | Compose and CI YAML parsed. Docker execution and remote CI pending. |
 
 During verification the upload-size middleware incorrectly rejected bodyless DELETE requests. Fixing the request handling restored authorization and deletion tests. Browser verification also identified conflicting redirects after logout. Logout now clears the current view through a full landing-page navigation, and login restores a validated internal destination. A page of expenses now fetches shares and receipts in two batched queries. The performance regression test limits SELECTs to eight including authorization for 25 bills.
+
+During the two-user browser run, the server logged a WebSocket disconnect during a departure. The handler now reads disconnect events between refresh checks. A regression test confirms that a removed member's open connection closes with code 4403. Tests also confirmed that account closure removes personal uploads and refreshes the completed report while retaining receipts and balances.
 
 ### Open verification and limitations
 
 | Area | Evidence and remaining work |
 |---|---|
-| PostgreSQL and transfer | No server or psql on the machine. Rehearse a transfer to empty PostgreSQL, compare ledger totals and test row locking under concurrent clients. SQLite tests cannot verify those semantics. |
-| Redis and worker | No live service. A fakeredis test covers shared counters and cached revision values. Check real cross-process fan-out, queue recovery, Redis restart and media volume access. Thumbnail jobs currently have no automatic retry after pickup. |
+| PostgreSQL and transfer | Rehearse the exact production dataset, role permissions, persistent volumes and backup recovery in staging. The local rehearsal used test records. |
+| Redis and worker | Check cross-process updates, Streams recovery, Redis restart and media volume access with real Redis. The test double covered counters, revisions, abandoned jobs and three-failure handling. |
 | Docker | No Docker engine or Compose CLI. Build images, run the health checks and verify nginx WebSocket proxying, private volumes and restart behavior. |
 | Browser and media | Only Chrome tested. Real WebM upload tested in Pytest and image upload in Chrome. Test MP4 variants and device-specific playback. PDF uses built-in fonts with limited Unicode coverage. |
 | Operational limits | One local API process, synchronous summary regeneration, one trip currency, 366 days maximum and 100 itinerary entries per day. No live travel verification. Local time labels do not convert time zones. |
-| Production readiness | Add durable job retries, backup rehearsal, HTTPS, secret management, proxy trust configuration, dependency review, load testing and a broader accessibility and security audit before public use. Starlette's test client emitted an httpx deprecation warning. |
+| Production readiness | Verify SMTP delivery, HTTPS, managed secrets, proxy trust, off-host backups, monitoring, dependency review, load testing and broader accessibility and security coverage. Review data retention and privacy with the owner. Starlette's test client emitted an httpx deprecation warning. |
 
 ### Agentic AI contribution
 

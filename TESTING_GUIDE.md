@@ -15,7 +15,7 @@ npm.cmd --prefix frontend run build
 npm.cmd --prefix frontend run e2e
 ```
 
-Pytest initializes its own UUID directory under .local/tests and overrides external database, cookie, Redis and signing settings before importing the app. Alembic upgrades that database, checks for drift, and downgrades it at teardown. The suite does not downgrade the user's database. Playwright starts a separate migrated SQLite database under .local/browser, API on 8191 and Vite on 5191, with a real browser and separate user contexts. Browser artifacts and local test databases are ignored by Git.
+Pytest defaults to its own UUID directory under .local/tests and overrides the regular database, cookie, mail, Redis and signing settings before importing the app. Alembic upgrades the empty test database, checks for drift, downgrades it and upgrades again before the first test. The fixture copies a seeded SQLite ledger into the selected database, verifies the split, suggested settlement and next user ID, then rolls back. Playwright starts a separate migrated SQLite database under .local/browser, API on 8191 and Vite on 5191, with a real browser and separate user contexts. Browser artifacts, local test databases and email previews are ignored by Git.
 
 When system Chrome and Edge are absent, install the Playwright browser for the project. Use the same browser path for the test run.
 
@@ -25,14 +25,29 @@ $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $PWD '.cache\browsers'
 npm.cmd --prefix frontend run e2e
 ```
 
+## PostgreSQL and Redis
+
+This workspace has a portable PostgreSQL 17.12 installation under `.cache/pg17/pgsql`. For a fresh checkout, supply a trusted PostgreSQL distribution including its libraries and share directory. On Windows, see the [EDB binaries](https://www.enterprisedb.com/download-postgresql-binaries). Verify the archive against the publisher's checksum. Set PG_BIN to the absolute path of its bin directory if using a different location. Run from the root as a normal user.
+
+```powershell
+.\.venv\Scripts\python.exe backend\test_postgres.py
+```
+
+This helper initializes a fresh cluster under `.local/pg-tests` on a temporary 127.0.0.1 port with a random password. It runs the API suite, takes a database and media snapshot, restores the SQL dump into a second database, compares expense counts and totals and stops the server. Test artifacts remain in the ignored directory. No existing PostgreSQL service is needed.
+
+For a separately provisioned test service, set TRIPLEDGER_TEST_POSTGRES to a postgresql+psycopg URL pointing at an empty database named tripledger_test on 127.0.0.1 and run the usual Pytest command. This path leaves the database populated. It skips the portable runner's dump and restore. Only use disposable databases.
+
+Worker tests default to fakeredis. Optionally set TRIPLEDGER_TEST_REDIS to a dedicated test Redis 7 instance. The worker tests use isolated stream names. The [CI workflow](.github/workflows/checks.yml) also defines a [Compose smoke test](RELEASE_GUIDE.md#staging-checklist) with a real API and worker. These checks need a Docker host.
+
 ## Coverage
 
 | Suite | What is exercised |
 |---|---|
 | Pytest workflows | Register, refresh, logout, origin rejection, invitations, role changes, archive/restore, day edits and order, conflict rejection, wrong-trip denial, four concurrent retries plus four independent expenses, settlement recalculation, chat permissions/history/events, report updates, WebM validation and a Redis-compatible test double |
 | Pytest boundaries | Expired JWT and replayed refresh denial, scope mismatches, metadata and size checks, invite throttling and safe import into a second empty schema |
+| Accounts and operations | Verification and reset code reuse, session revocation, email-bound invitations, ownership transfer, departure, removal and socket closure, account closure, public configuration checks, abandoned jobs and retry limits |
 | Vitest and Testing Library | Currency precision, totals, balances, invalid custom shares, server error recovery |
-| Playwright | Desktop and phone layout, registration, login, profile, logout, keyboard submission, session refresh, private join, shared itinerary, equal/exact/percentage bills, receipt, settlement, two-way chat, gallery, completion and PDF signature |
+| Playwright | Desktop and phone layout, registration, login, profile, verification, password change and recovery, closure, logout, keyboard submission, session refresh, private join, shared itinerary, equal/exact/percentage bills, receipt, settlement, two-way chat, gallery, completion, PDF signature, transfer and departure |
 | axe-core | Automated WCAG A/AA checks on landing, registration, profile and balances. Broader keyboard, assistive technology and other pages need manual coverage. |
 
 The 10.00 equal, exact and percentage bills in the browser workflow allocate 5.00, 6.00 and 8.00 respectively to Sam. The test expects Sam to owe Noor 19.00. Allocation tests cover small amounts and groups up to 29 members. Counters, notifications and private resources are tested without payment services.

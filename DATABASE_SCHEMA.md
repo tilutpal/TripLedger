@@ -2,9 +2,12 @@
 
 The SQLAlchemy definitions live in [models.py](backend/app/models.py). The initial Alembic revision is [29c21fc17bb1](backend/migrations/versions/29c21fc17bb1_initial.py). Each table has an integer primary key named id and a creation timestamp named created. Application timestamps are UTC stored without a timezone. Dates and HH:MM itinerary times are local travel labels.
 
+Revision [b9e6ca2c8210](backend/migrations/versions/b9e6ca2c8210_accounts.py) adds verification, recovery, account closure, active membership and email-bound invitations. Existing accounts start unverified and existing memberships remain active. The current schema contains 17 application tables.
+
 ```mermaid
 erDiagram
     USERS ||--o{ SESSIONS : authenticates
+    USERS ||--o{ ACCOUNT_TOKENS : confirms
     USERS ||--o{ MEMBERS : participates
     TRIPS ||--|{ MEMBERS : includes
     TRIPS ||--o{ INVITATIONS : grants
@@ -41,11 +44,12 @@ erDiagram
 
 | Table | Fields besides id and created | Integrity and access paths |
 |---|---|---|
-| users | name, email, password_hash | Unique normalized email. Only the account owner receives their email. |
+| users | name, email, password_hash, verified, closed | Unique normalized email. Closure replaces identity fields and disables sign-in. |
+| account_tokens | user_id, kind, digest, expires | Unique digest and one outstanding code per user and purpose. Verification and reset codes expire after 20 minutes. |
 | sessions | user_id, nonce, expires | Indexed by user and expiry. Each login has a different nonce. |
 | trips | name, description, destinations, start, end, currency, budget, completed, archived | End on or after start, nonnegative budget, only completed trips may be archived. |
-| members | trip_id, user_id, role, read_to | Unique trip and user pair. Indexed user. Role is owner, admin or member. Read cursor survives message deletion. |
-| invitations | trip_id, digest, expires, used_by | Unique token digest. Nullable redeemer. Trip index. |
+| members | trip_id, user_id, role, read_to, active | Unique trip and user pair. Indexed user. Role is owner, admin or member. An inactive record retains financial history without granting access. |
+| invitations | trip_id, digest, expires, used_by, recipient | Unique token digest. Optional digest of intended email, nullable redeemer and trip index. |
 | days | trip_id, date | Unique date per trip. Unique trip and ID pair for safe references. |
 | items | trip_id, day_id, title, kind, location, start, end, estimate, notes, link, status, position, creator, editor, modified | Composite day reference. Ordered index on trip, day and position. |
 | expenses | trip_id, title, amount, date, payer, category, description, method, creator, version, deleted | Positive minor units. Trip and date index. Unique trip and ID pair. |
@@ -60,6 +64,8 @@ erDiagram
 
 Financial actors, authors and participants reference the composite membership key (trip_id, user_id). An expense cannot point at another trip's payer. A split or receipt must reference the same trip as its expense. SQL foreign keys and cascade rules guard ownership. SQLite connections explicitly enable foreign keys.
 
-Services enforce the single immutable owner, time ordering, per-day limits, allowed lifecycle transitions, locked currency, split sum and settlement direction. Creation inserts the trip, owner and date rows together. Date changes rebuild days only before completion and when there are no items. Completed trips may be corrected until archive. Restoration returns a trip to completed status. Passing the end date yields Past until someone explicitly completes the trip.
+Ownership transfer updates both roles under the trip lock. The former owner becomes an administrator. Transfer and departure invalidate outstanding trip invitations. A returning traveler redeems a fresh invitation to reactivate their membership. Closing the last owner's account archives the trip and disables access. The account migration blocks online downgrade when closed accounts or inactive memberships exist.
+
+Services enforce time ordering, per-day limits, allowed lifecycle transitions, locked currency, split sum and settlement direction. Creation inserts the trip, owner and date rows together. Date changes rebuild days only before completion and when there are no items. Completed trips may be corrected until archive. Restoration returns a trip to completed status. Passing the end date yields Past until someone explicitly completes the trip.
 
 Financial snapshots in audit_logs, retry responses in request_keys and the regenerated summaries are deliberate derived copies. Application calculations always read current active expenses, splits and recorded settlements. A correction does not rewrite old audit events.
