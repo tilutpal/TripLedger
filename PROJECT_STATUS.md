@@ -2,7 +2,7 @@
 
 ## Local handover
 
-**API 1.1.0** — The demo runs with SQLite, a single FastAPI process and Vite. This page records local verification. See [GitHub Actions](https://github.com/tilutpal/TripLedger/actions) for checks on the published commits. Before inviting real users, complete the [staging checklist and owner decisions](RELEASE_GUIDE.md).
+**API 1.1.0** — The demo runs with SQLite, a single FastAPI process and Vite. This page records local and hosted verification. See [GitHub Actions](https://github.com/tilutpal/TripLedger/actions) for results by commit. Before inviting real users, complete the [staging checklist and owner decisions](RELEASE_GUIDE.md).
 
 Python 3.13.1, Node.js 26.15.1, npm 11.21.3 and Git 2.55.0 were available. PostgreSQL initially lacked an installed service. A portable PostgreSQL 17.12 distribution was verified against [EDB's published checksum](https://get.enterprisedb.com/postgresql/postgresql-17.12-4-windows-x64-binaries.zip.sha256) and used for isolated tests. Its binaries remain in the ignored workspace cache. The test cluster is stopped. Docker and Redis are unavailable locally.
 
@@ -32,7 +32,7 @@ Use the [quick start](README.md) to launch or display the two local demo credent
 | Tooling | pip check, Ruff on app, tests and launch helpers, Prettier and Vite production build passed |
 | Runtime | Direct launcher, API 1.1.0, health and both sample logins passed on loopback. Both saw the shared EUR 155.01 bill. |
 | Service integration | Ran the smoke script with Vite, SQLite, a TCP fakeredis server and a separate worker. WebSocket, messaging, preview generation, PDF and logout checks passed. SMTP ordering and sanitized failure logs were checked with a mock. |
-| Container definitions | Compose and CI YAML parsed locally. The hosted workflow exercises Docker and Redis. |
+| Hosted services | The [GitHub Actions services job](https://github.com/tilutpal/TripLedger/actions/runs/52742496821/job/163238960162) passed with PostgreSQL 17 and Redis 7. It built the Docker images, started the six-service Compose stack and verified login, WebSocket updates through nginx, thumbnail processing, PDF generation and logout. |
 
 During verification the upload-size middleware incorrectly rejected bodyless DELETE requests. Fixing the request handling restored authorization and deletion tests. Browser verification also identified conflicting redirects after logout. Logout now clears the current view through a full landing-page navigation, and login restores a validated internal destination. A page of expenses now fetches shares and receipts in two batched queries. The performance regression test limits SELECTs to eight including authorization for 25 bills.
 
@@ -43,8 +43,8 @@ During the two-user browser run, the server logged a WebSocket disconnect during
 | Area | Evidence and remaining work |
 |---|---|
 | PostgreSQL and transfer | Rehearse the exact production dataset, role permissions, persistent volumes and backup recovery in staging. The local rehearsal used test records. |
-| Redis and worker | Check cross-process updates, Streams recovery, Redis restart and media volume access with real Redis. The test double covered counters, revisions, abandoned jobs and three-failure handling. |
-| Docker | No Docker engine or Compose CLI. Build images, run the health checks and verify nginx WebSocket proxying, private volumes and restart behavior. |
+| Redis and worker | Real Redis passed tests for abandoned jobs and three-failure handling. Check Redis restarts, multiple API replicas, and worker interruptions during uploads in staging. |
+| Docker | The hosted stack passed its smoke test. Verify long-term volume persistence, HTTPS ingress, service restarts and rollback on the intended deployment host. |
 | Browser and media | Only Chrome tested. Real WebM upload tested in Pytest and image upload in Chrome. Test MP4 variants and device-specific playback. PDF uses built-in fonts with limited Unicode coverage. |
 | Operational limits | One local API process, synchronous summary regeneration, one trip currency, 366 days maximum and 100 itinerary entries per day. No live travel verification. Local time labels do not convert time zones. |
 | Production readiness | Verify SMTP delivery, HTTPS, managed secrets, proxy trust, off-host backups, monitoring, dependency review, load testing and broader accessibility and security coverage. Review data retention and privacy with the owner. Starlette's test client emitted an httpx deprecation warning. |

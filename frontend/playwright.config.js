@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
 const win = process.platform === "win32";
+const channel = process.env.TRIPLEDGER_BROWSER_CHANNEL;
 const chrome = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const python = win ? "..\\.venv\\Scripts\\python.exe" : "../.venv/bin/python";
@@ -12,15 +13,17 @@ export default defineConfig({
   expect: { timeout: 9000 },
   use: {
     baseURL,
+    channel,
     actionTimeout: 10000,
     launchOptions: {
-      executablePath: win
-        ? existsSync(chrome)
-          ? chrome
-          : existsSync(edge)
-            ? edge
-            : undefined
-        : undefined,
+      executablePath:
+        win && !channel
+          ? existsSync(chrome)
+            ? chrome
+            : existsSync(edge)
+              ? edge
+              : undefined
+          : undefined,
       chromiumSandbox: true,
     },
     screenshot: "only-on-failure",

@@ -31,10 +31,12 @@ jobs:
         run: ../.venv/bin/python -m pytest tests -q
       - name: Build and test the browser app
         working-directory: frontend
+        env:
+          TRIPLEDGER_BROWSER_CHANNEL: chrome
         run: |
           npm test
           npm run build
-          ./node_modules/.bin/playwright install chromium
+          google-chrome --version
           npm run e2e
 
   services:

@@ -17,7 +17,9 @@ npm.cmd --prefix frontend run e2e
 
 Pytest defaults to its own UUID directory under .local/tests and overrides the regular database, cookie, mail, Redis and signing settings before importing the app. Alembic upgrades the empty test database, checks for drift, downgrades it and upgrades again before the first test. The fixture copies a seeded SQLite ledger into the selected database, verifies the split, suggested settlement and next user ID, then rolls back. Playwright starts a separate migrated SQLite database under .local/browser, API on 8191 and Vite on 5191, with a real browser and separate user contexts. Browser artifacts, local test databases and email previews are ignored by Git.
 
-When system Chrome and Edge are absent, install the Playwright browser for the project. Use the same browser path for the test run.
+The GitHub Actions runner uses its installed Chrome with `TRIPLEDGER_BROWSER_CHANNEL=chrome`. To use that configuration locally, set the same environment variable before running the browser tests. Chrome's sandbox stays enabled. On Windows, the default configuration also detects Chrome or Edge.
+
+When system Chrome and Edge are absent, leave the channel variable unset and install the Playwright browser for the project. Use the same browser path for the test run.
 
 ```powershell
 $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $PWD '.cache\browsers'
